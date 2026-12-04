@@ -347,6 +347,7 @@
       const list = JSON.parse(text || '[]');
       if (!Array.isArray(list)) throw new Error('data/apps.json 的内容不是数组。');
       adoptApps(list);
+      await pruneOrphanCache();
       lastSync = Date.now();
       persistApps();
       setSync('ok', '已同步 ' + apps.length + ' 个程序', '上次同步：' + timeAgo(lastSync));
@@ -448,6 +449,14 @@
     if (cacheIndex[id]) {
       delete cacheIndex[id];
       persistIndex();
+    }
+  }
+
+  async function pruneOrphanCache() {
+    const alive = new Set(apps.map(app => app.id));
+    const orphans = Object.keys(cacheIndex).filter(id => !alive.has(id));
+    for (const id of orphans) {
+      await clearAppCache(id);
     }
   }
 
@@ -920,16 +929,13 @@
 
   async function openWebApp(app) {
     let record = cacheIndex[app.id];
-    let cachedOk = false;
-    if (record) {
+    let ready = false;
+    if (record && record.kind === 'web' && record.key === versionKey(app)) {
       const cache = await caches.open(CACHE_NAME);
-      cachedOk = Boolean(await cache.match(boxUrl('apps', app.id, record.entry)));
-      if (!cachedOk) {
-        delete cacheIndex[app.id];
-        persistIndex();
-      }
+      ready = Boolean(await cache.match(boxUrl('apps', app.id, record.entry)));
     }
-    if (!cachedOk) {
+    if (!ready) {
+      if (record) await clearAppCache(app.id);
       showEmbed(app.name, '正在下载并缓存…', '第一次需要从私有仓库拉取，之后断网也能打开。');
       try {
         await cacheWebApp(app);

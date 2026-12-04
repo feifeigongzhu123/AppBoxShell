@@ -1,7 +1,7 @@
 /* AppBox 私库 · Service Worker
    外壳走缓存优先；网页包/APK 只从本机 Cache Storage 读取。 */
 
-const SHELL_CACHE = 'appbox-private-shell-v4';
+const SHELL_CACHE = 'appbox-private-shell-v6';
 const DATA_CACHE = 'appbox-private-data-v1';
 const SCOPE = self.registration.scope;
 const APP_PREFIX = new URL('__box/apps/', SCOPE).pathname;
