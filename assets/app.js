@@ -153,7 +153,7 @@
   }
 
   function versionKey(app) {
-    return String(app.version || app.updated || '') || '0';
+    return String(app.rev || app.version || app.updated || '') || '0';
   }
 
   function iconMarkup(app, extraClass) {
@@ -453,6 +453,7 @@
   }
 
   async function pruneOrphanCache() {
+    if (!('caches' in window)) return;
     const alive = new Set(apps.map(app => app.id));
     const orphans = Object.keys(cacheIndex).filter(id => !alive.has(id));
     for (const id of orphans) {
@@ -1285,7 +1286,10 @@
     if (!record) return;
     const url = boxUrl('apps', embedApp.id, record.entry);
     showEmbed(embedApp.name, '正在刷新…', '');
-    embedFrame.src = url + (url.indexOf('?') === -1 ? '?' : '&') + 'r=' + Date.now();
+    embedFrame.src = 'about:blank';
+    setTimeout(() => {
+      embedFrame.src = url;
+    }, 60);
   }
 
   async function init() {

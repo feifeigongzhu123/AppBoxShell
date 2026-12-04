@@ -1,7 +1,7 @@
 /* AppBox 私库 · Service Worker
    外壳走缓存优先；网页包/APK 只从本机 Cache Storage 读取。 */
 
-const SHELL_CACHE = 'appbox-private-shell-v6';
+const SHELL_CACHE = 'appbox-private-shell-v7';
 const DATA_CACHE = 'appbox-private-data-v1';
 const SCOPE = self.registration.scope;
 const APP_PREFIX = new URL('__box/apps/', SCOPE).pathname;
@@ -55,7 +55,7 @@ self.addEventListener('fetch', event => {
   if (url.pathname.indexOf(APP_PREFIX) === 0 || url.pathname.indexOf(FILE_PREFIX) === 0) {
     event.respondWith(
       caches.open(DATA_CACHE).then(cache =>
-        cache.match(request).then(response => {
+        cache.match(request, { ignoreSearch: true }).then(response => {
           if (response) return response;
           return new Response('这个文件还没有缓存到本机。', {
             status: 404,
