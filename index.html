@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AppBox 私库</title>
+  <meta name="description" content="AppBox 私库 —— 只同步到自己设备的离线程序盒子。">
+  <meta name="theme-color" content="#f5f6fa">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="私库">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/private.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#/">
+        <span class="brand-mark" id="brandMark">▦</span>
+        <span class="brand-name" id="brandName">AppBox 私库</span>
+        <span class="brand-badge">私有</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="#/" data-nav="store" class="is-active">商店</a>
+        <a href="#/guide" data-nav="guide">说明</a>
+        <a href="#/settings" data-nav="settings">设置</a>
+      </nav>
+      <div class="header-tools">
+        <label class="search">
+          <span aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="搜索程序或关键词…" autocomplete="off" aria-label="搜索程序">
+        </label>
+        <button class="icon-btn" id="syncBtn" type="button" title="从私有仓库同步" aria-label="同步">⟳</button>
+        <button class="icon-btn" id="installBtn" type="button" title="安装到桌面" aria-label="安装到桌面" hidden>⬇</button>
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="切换深色模式">☾</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ 首次连接 ============ -->
+    <section id="view-setup" class="view" hidden>
+      <div class="wrap setup-wrap">
+        <div class="setup-card panel">
+          <p class="hero-kicker">PRIVATE APP BOX</p>
+          <h1>连接你的 GitHub 私库</h1>
+          <p class="setup-lead">这个网页本身不包含任何私库内容。输入一次<strong>只读令牌</strong>，把私有仓库里的程序同步到这台设备，之后断网也能打开。</p>
+          <form id="setupForm" class="form-grid">
+            <label class="field">
+              <span>GitHub 用户名</span>
+              <input name="owner" value="feifeigongzhu123" autocomplete="username" spellcheck="false">
+            </label>
+            <label class="field">
+              <span>私有仓库</span>
+              <input name="repo" value="AppBoxPrivate" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="field field-wide">
+              <span>只读令牌（Fine-grained token）</span>
+              <input name="token" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="check field-wide">
+              <input type="checkbox" name="autoCache" checked>
+              <span>同步时自动缓存网页程序（APK 仍然按需下载）</span>
+            </label>
+            <div class="form-actions field-wide">
+              <button class="btn primary" type="submit" id="setupSubmit">测试并进入</button>
+              <a class="btn ghost" href="#/guide">怎么生成令牌？</a>
+            </div>
+            <p class="form-status field-wide" id="setupStatus" role="status"></p>
+          </form>
+          <p class="setup-foot">令牌只保存在当前浏览器，不会上传到任何地方；只勾选这个私有仓库的 Contents 读取权限即可。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 商店首页 ============ -->
+    <section id="view-store" class="view" hidden>
+      <div class="wrap">
+        <section class="hero">
+          <p class="hero-kicker">PRIVATE APP BOX</p>
+          <h1>我的私库<br><span class="grad">只同步到自己设备</span></h1>
+          <p class="hero-sub" id="heroSub">网页包 + APK · 同步一次，断网也能用</p>
+          <div class="hero-stats">
+            <div class="stat"><strong id="statApps">0</strong><span>个程序</span></div>
+            <div class="stat"><strong id="statCached">0</strong><span>个已离线</span></div>
+            <div class="stat"><strong id="statCats">0</strong><span>个分类</span></div>
+          </div>
+        </section>
+
+        <div class="sync-strip" id="syncStrip">
+          <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
+          <span id="syncText">尚未同步</span>
+          <button class="link-btn" id="syncNowBtn" type="button">立即同步</button>
+          <span class="sync-right" id="syncRight"></span>
+        </div>
+
+        <div class="toolbar">
+          <div class="chips" id="categoryChips" role="group" aria-label="按分类筛选"></div>
+          <p class="result-count" id="resultCount" aria-live="polite"></p>
+        </div>
+
+        <div class="grid" id="appGrid"></div>
+
+        <div class="empty" id="emptyState" hidden>
+          <div class="empty-icon" aria-hidden="true">⌕</div>
+          <p id="emptyTitle">私库还是空的</p>
+          <p class="empty-sub" id="emptySub">在电脑上运行私库管理器，添加网页包或 APK，再回到这里同步。</p>
+          <a class="btn ghost" href="#/guide">看怎么添加</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 程序详情 ============ -->
+    <section id="view-app" class="view" hidden></section>
+
+    <!-- ============ 使用说明 ============ -->
+    <section id="view-guide" class="view" hidden>
+      <div class="wrap guide">
+        <header class="guide-hero">
+          <p class="hero-kicker">HOW IT WORKS</p>
+          <h1>私库怎么用</h1>
+          <p class="guide-lead">私库 = 一个私有 GitHub 仓库 + 这个离线 PWA。仓库存目录和网页包，APK 走私有的 Releases；手机上只保存你同步过的内容。</p>
+          <div class="toc">
+            <button class="chip" type="button" data-scroll="sec-first">第一次设置</button>
+            <button class="chip" type="button" data-scroll="sec-add">在电脑上加程序</button>
+            <button class="chip" type="button" data-scroll="sec-offline">离线怎么用</button>
+            <button class="chip" type="button" data-scroll="sec-privacy">隐私与限制</button>
+          </div>
+        </header>
+
+        <section class="guide-sec" id="sec-first">
+          <h2><span class="step-num">1</span>第一次设置</h2>
+          <p>手机浏览器打开这个页面，点「连接私库」，填入 GitHub 用户名、私有仓库名和一个<strong>只读</strong>令牌。令牌只保存在这台设备的浏览器里。</p>
+          <div class="guide-step">
+            <h3>生成只读令牌</h3>
+            <p>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token：</p>
+            <ul class="plain">
+              <li><strong>Repository access：</strong>Only select repositories → 选 <code>AppBoxPrivate</code></li>
+              <li><strong>Permissions → Contents：</strong>Read-only</li>
+              <li>有效期按需，建议 1 年；生成后复制 <code>github_pat_…</code></li>
+            </ul>
+          </div>
+          <div class="guide-step">
+            <h3>安装到桌面</h3>
+            <p>Android Chrome 菜单 →「安装应用 / 添加到主屏幕」；iPhone Safari 分享 →「添加到主屏幕」。装好后从桌面打开，断网也能进商店。</p>
+          </div>
+          <div class="callout">令牌不要发到群里或写进仓库。只勾选一个私有仓库的 Contents 读取权限，泄露的影响也有限，随时可以在 GitHub 撤销。</div>
+        </section>
+
+        <section class="guide-sec" id="sec-add">
+          <h2><span class="step-num">2</span>在电脑上加程序</h2>
+          <p>私库不提供手机端上传，避免把写权限放进浏览器。添加程序在电脑上做：</p>
+          <div class="guide-step">
+            <h3>打开本地管理器</h3>
+            <p>在 <code>D:\AI\ZCode\AppBoxPrivate</code> 双击 <code>tools\start_manager.bat</code>，浏览器打开 <code>http://127.0.0.1:8090</code>。</p>
+          </div>
+          <div class="guide-step">
+            <h3>添加网页程序</h3>
+            <p>把整个网页文件夹打成 zip 上传；管理器会检查 <code>index.html</code>、重新打包，并写入 <code>data/apps.json</code>。网页包会进私有仓库，手机上同步后离线打开。</p>
+          </div>
+          <div class="guide-step">
+            <h3>添加 APK</h3>
+            <p>上传 <code>.apk</code>。管理器会把 APK 存进私有仓库；超过 95MB 会自动切成 40MB 分片，手机下载时自动拼回，不需要 Releases。</p>
+          </div>
+          <div class="callout">管理器保存后会尝试 <code>git commit + push</code>。推送失败时内容仍在本地，网络恢复后点「推送」即可；手机上再点「同步」。</div>
+        </section>
+
+        <section class="guide-sec" id="sec-offline">
+          <h2><span class="step-num">3</span>离线怎么用</h2>
+          <ul class="plain">
+            <li><strong>网页程序：</strong>第一次打开或点「下载到本机」时，会从私有仓库拉取 zip、解压并缓存在浏览器里；之后断网也能打开。</li>
+            <li><strong>APK：</strong>点「下载 APK」会拉取文件并保存到本机下载目录；浏览器里也会缓存一份，之后断网也能再次导出。</li>
+            <li><strong>更新：</strong>电脑上改了程序并推送后，手机点顶部「⟳」同步；版本号变化的程序会标记「需更新」，重新下载即可。</li>
+            <li><strong>清理：</strong>设置页可以按程序移除离线缓存，也可以清空全部缓存；不会影响私有仓库。</li>
+          </ul>
+          <div class="callout">网页程序必须是“相对路径”的静态站：<code>index.html</code> 同级放 CSS/JS/图片。依赖后端接口、绝对路径 <code>/api/…</code> 或需要登录的程序，离线打不开。</div>
+        </section>
+
+        <section class="guide-sec" id="sec-privacy">
+          <h2><span class="step-num">4</span>隐私与限制</h2>
+          <dl class="faq">
+            <dt>这个公开网页会泄露私库内容吗？</dt>
+            <dd>不会。网页只是外壳，代码里没有程序列表、文件名或令牌；没有令牌时只显示连接页。私有仓库和 Releases 仍然只有你的 GitHub 账号能读。</dd>
+            <dt>令牌安全吗？</dt>
+            <dd>令牌只存在当前浏览器的本地存储里，只发往 <code>api.github.com</code>。建议用 fine-grained token，只给 <code>AppBoxPrivate</code> 的 Contents 只读权限，并设置有效期。</dd>
+            <dt>仓库能放多大？</dt>
+            <dd>普通 Git 文件单文件 100MB；网页 zip 通常很小。APK 走 Releases，单文件 2GB，不占 Git 历史。仓库整体建议控制在 1GB 内。</dd>
+            <dt>手机存储会占多少？</dt>
+            <dd>只占你同步过的程序。网页包和 APK 都缓存在浏览器；设置页可以看到缓存占用，随时清理。</dd>
+            <dt>换手机怎么办？</dt>
+            <dd>在新手机上重新打开这个页面，输入同一个只读令牌，同步一次即可；旧手机的缓存不会自动带过去。</dd>
+          </dl>
+        </section>
+      </div>
+    </section>
+
+    <!-- ============ 设置 ============ -->
+    <section id="view-settings" class="view" hidden>
+      <div class="wrap settings-wrap">
+        <header class="settings-head">
+          <p class="hero-kicker">SETTINGS</p>
+          <h1>设置</h1>
+          <p>连接信息只保存在这台设备。</p>
+        </header>
+
+        <section class="panel settings-card">
+          <h2>私有仓库</h2>
+          <form id="settingsForm" class="form-grid">
+            <label class="field">
+              <span>GitHub 用户名</span>
+              <input name="owner" autocomplete="username" spellcheck="false">
+            </label>
+            <label class="field">
+              <span>私有仓库</span>
+              <input name="repo" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="field field-wide">
+              <span>只读令牌</span>
+              <input name="token" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="check field-wide">
+              <input type="checkbox" name="autoCache">
+              <span>同步时自动缓存网页程序</span>
+            </label>
+            <div class="form-actions field-wide">
+              <button class="btn primary" type="submit">保存</button>
+              <button class="btn ghost" type="button" id="testBtn">测试连接</button>
+              <button class="btn ghost" type="button" id="signOutBtn">断开私库</button>
+            </div>
+            <p class="form-status field-wide" id="settingsStatus" role="status"></p>
+          </form>
+        </section>
+
+        <section class="panel settings-card">
+          <h2>本机缓存</h2>
+          <div class="meta-row"><dt>已缓存程序</dt><dd id="cacheCount">0 个</dd></div>
+          <div class="meta-row"><dt>占用空间</dt><dd id="cacheSize">—</dd></div>
+          <div class="meta-row"><dt>上次同步</dt><dd id="lastSyncText">从未</dd></div>
+          <div class="form-actions">
+            <button class="btn ghost" type="button" id="clearCacheBtn">清空全部离线缓存</button>
+            <button class="btn ghost" type="button" id="syncSettingsBtn">立即同步</button>
+          </div>
+          <p class="form-status" id="cacheStatus" role="status"></p>
+        </section>
+
+        <section class="panel settings-card">
+          <h2>关于</h2>
+          <p>私有仓库：<a id="repoLink" href="#" target="_blank" rel="noopener">—</a></p>
+          <p class="muted">AppBox 私库 · 手机端离线外壳。网页程序缓存在浏览器的 Cache Storage，APK 同时保存到下载目录。清除站点数据会丢失令牌和缓存。</p>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>AppBox 私库 · 只同步到这台设备</span>
+      <span class="footer-author">数据来自你的私有 GitHub 仓库</span>
+      <span>© <span id="footerYear">2026</span></span>
+    </div>
+  </footer>
+
+  <!-- ============ 站内窗口 ============ -->
+  <div class="embed-layer" id="embedLayer" hidden>
+    <div class="embed-shell">
+      <div class="embed-bar">
+        <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="embed-title" id="embedTitle">程序</span>
+        <div class="embed-actions">
+          <button class="btn ghost sm" id="embedReload" type="button">⟳ 刷新</button>
+          <button class="btn ghost sm" id="embedNewWindow" type="button">↗ 新窗口</button>
+          <button class="btn primary sm" id="embedClose" type="button">关闭</button>
+        </div>
+      </div>
+      <div class="embed-frame-wrap">
+        <iframe class="embed-frame" id="embedFrame" src="about:blank" title="程序窗口" allow="autoplay; microphone; fullscreen; clipboard-write; encrypted-media" allowfullscreen></iframe>
+        <div class="embed-loading" id="embedLoading" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <p class="embed-loading-title" id="embedLoadingTitle">正在准备…</p>
+          <p class="embed-loading-sub" id="embedLoadingSub">第一次需要从私有仓库下载，之后断网也能打开。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/vendor/jszip.min.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
