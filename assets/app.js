@@ -328,7 +328,8 @@
     if (syncState === 'busy') return false;
     setSync('busy', '正在从私有仓库同步…');
     try {
-      const meta = await ghJson('contents/data/apps.json?ref=' + encodeURIComponent(settings.branch || 'main'));
+      const bust = '&_=' + Date.now();
+      const meta = await ghJson('contents/data/apps.json?ref=' + encodeURIComponent(settings.branch || 'main') + bust);
       let text = '';
       if (meta && meta.content) {
         const binary = atob(String(meta.content).replace(/\s/g, ''));
@@ -337,7 +338,7 @@
         text = new TextDecoder('utf-8').decode(bytes);
       } else {
         const res = await ghFetch(
-          'contents/data/apps.json?ref=' + encodeURIComponent(settings.branch || 'main'),
+          'contents/data/apps.json?ref=' + encodeURIComponent(settings.branch || 'main') + bust,
           'application/vnd.github.raw'
         );
         if (!res.ok) throw await ghError(res);
@@ -490,7 +491,7 @@
 
   async function fetchRepoBlob(path) {
     const ref = encodeURIComponent(settings.branch || 'main');
-    const meta = await ghJson('contents/' + path + '?ref=' + ref);
+    const meta = await ghJson('contents/' + path + '?ref=' + ref + '&_=' + Date.now());
     if (!meta || meta.type !== 'file') throw new Error('仓库里找不到文件：' + path);
     const res = await ghFetch('git/blobs/' + meta.sha, 'application/vnd.github.raw');
     if (!res.ok) throw await ghError(res);
