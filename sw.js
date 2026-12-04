@@ -1,9 +1,9 @@
 /* AppBox 私库 · Service Worker
    外壳资源网络优先、离线回退；网页包/APK 只从本机 Cache Storage 读取。 */
 
-const SHELL_CACHE = 'appbox-private-shell-v8';
+const SHELL_CACHE = 'appbox-private-shell-v9';
 const DATA_CACHE = 'appbox-private-data-v1';
-const CACHE_TAG = '8';
+const CACHE_TAG = '9';
 const SCOPE = self.registration.scope;
 const APP_PREFIX = new URL('__box/apps/', SCOPE).pathname;
 const FILE_PREFIX = new URL('__box/files/', SCOPE).pathname;

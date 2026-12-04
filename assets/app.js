@@ -512,7 +512,7 @@
     const opts = options || {};
     if (kindOf(app) !== 'web') throw new Error('这个程序不是网页包。');
     if (!app.bundle) throw new Error('这个程序缺少 bundle 字段，无法离线。');
-    if (isCached(app)) return cacheIndex[app.id].entry;
+    if (isCached(app) && !opts.force) return cacheIndex[app.id].entry;
     if (!navigator.onLine) throw new Error('当前离线，先联网下载一次再离线使用。');
 
     const zipFile = await (async () => {
@@ -878,7 +878,7 @@
         recache.disabled = true;
         recache.textContent = '正在下载…';
         try {
-          await cacheWebApp(app);
+          await cacheWebApp(app, { force: true });
           toast('已更新缓存');
         } catch (err) {
           toast(err.message || '缓存失败');
@@ -931,23 +931,28 @@
   async function openWebApp(app) {
     let record = cacheIndex[app.id];
     let ready = false;
-    if (record && record.kind === 'web' && record.key === versionKey(app)) {
+    let oldHit = null;
+    if (record && record.kind === 'web') {
       const cache = await caches.open(CACHE_NAME);
-      ready = Boolean(await cache.match(boxUrl('apps', app.id, record.entry)));
+      oldHit = await cache.match(boxUrl('apps', app.id, record.entry));
+      ready = record.key === versionKey(app) && Boolean(oldHit);
     }
     if (!ready) {
-      if (record) await clearAppCache(app.id);
       showEmbed(app.name, '正在下载并缓存…', '第一次需要从私有仓库拉取，之后断网也能打开。');
       try {
-        await cacheWebApp(app);
+        await cacheWebApp(app, { force: true });
       } catch (err) {
-        hideEmbedLoading();
-        alert(err.message || '下载失败');
-        closeEmbed();
-        return;
+        if (oldHit && record) {
+          toast('当前离线，打开的是上次缓存的版本');
+        } else {
+          hideEmbedLoading();
+          alert(err.message || '下载失败');
+          closeEmbed();
+          return;
+        }
       }
     }
-    record = cacheIndex[app.id];
+    record = cacheIndex[app.id] || (oldHit ? record : null);
     if (!record) {
       alert('缓存记录丢失，请重新下载。');
       return;
