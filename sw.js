@@ -1,8 +1,9 @@
 /* AppBox 私库 · Service Worker
-   外壳走缓存优先；网页包/APK 只从本机 Cache Storage 读取。 */
+   外壳资源网络优先、离线回退；网页包/APK 只从本机 Cache Storage 读取。 */
 
-const SHELL_CACHE = 'appbox-private-shell-v7';
+const SHELL_CACHE = 'appbox-private-shell-v8';
 const DATA_CACHE = 'appbox-private-data-v1';
+const CACHE_TAG = '8';
 const SCOPE = self.registration.scope;
 const APP_PREFIX = new URL('__box/apps/', SCOPE).pathname;
 const FILE_PREFIX = new URL('__box/files/', SCOPE).pathname;
@@ -23,10 +24,22 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then(cache => cache.addAll(SHELL_ASSETS))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      await Promise.all(
+        SHELL_ASSETS.map(async asset => {
+          const canonical = new URL(asset, SCOPE);
+          const bust = new URL(asset, SCOPE);
+          bust.searchParams.set('__sw', CACHE_TAG);
+          const response = await fetch(new Request(bust.href, { cache: 'reload' }));
+          if (!response || !response.ok) {
+            throw new Error('缓存外壳失败：' + asset);
+          }
+          await cache.put(canonical.href, response);
+        })
+      );
+      await self.skipWaiting();
+    })()
   );
 });
 
@@ -83,16 +96,15 @@ self.addEventListener('fetch', event => {
   }
 
   event.respondWith(
-    caches.match(request).then(cached => {
-      if (cached) return cached;
-      return fetch(request).then(response => {
+    fetch(request)
+      .then(response => {
         if (response && response.ok && response.type === 'basic') {
           const copy = response.clone();
           caches.open(SHELL_CACHE).then(cache => cache.put(request, copy)).catch(() => {});
         }
         return response;
-      });
-    })
+      })
+      .catch(() => caches.match(request))
   );
 });
 
