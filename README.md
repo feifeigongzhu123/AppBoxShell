@@ -29,7 +29,7 @@
 
 ## 开发
 
-- 修改外壳资源后，**必须**把 `sw.js` 里的 `SHELL_CACHE` 版本号加一，否则已安装的 PWA 会继续使用旧缓存。
+- 修改外壳资源后，**必须**把 `sw.js` 里的 `SHELL_CACHE` 和 `CACHE_TAG` 一起加一。安装新 Worker 时会带 `?__sw=` 参数绕过旧缓存；在线时外壳资源走网络优先，离线回退到缓存。
 - 外壳是纯静态的，可以直接部署到 GitHub Pages、Cloudflare Pages 或任意 HTTPS 静态托管。
 - 页面里的默认仓库是 `feifeigongzhu123/AppBoxPrivate`，可以在 `assets/app.js` 的 `DEFAULTS` 里改。
 
