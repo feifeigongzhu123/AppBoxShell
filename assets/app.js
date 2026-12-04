@@ -24,6 +24,7 @@
   const $$ = sel => Array.from(document.querySelectorAll(sel));
 
   let settings = loadSettings();
+  consumeUrlToken();
   let apps = [];
   let byId = new Map();
   let cacheIndex = loadJson(INDEX_KEY, {});
@@ -59,6 +60,121 @@
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch (err) {
       /* ignore */
+    }
+  }
+
+  function consumeUrlToken() {
+    try {
+      const hash = location.hash || '';
+      const question = hash.indexOf('?');
+      const hashQuery =
+        question >= 0
+          ? hash.slice(question + 1)
+          : hash.indexOf('token=') !== -1
+          ? hash.replace(/^#\/?/, '')
+          : '';
+      const hashParams = new URLSearchParams(hashQuery);
+      const searchParams = new URLSearchParams(location.search);
+      const token = hashParams.get('token') || searchParams.get('token');
+      if (!token) return;
+
+      settings = Object.assign({}, settings, { token: token.trim() });
+      const owner = hashParams.get('owner') || searchParams.get('owner');
+      const repo = hashParams.get('repo') || searchParams.get('repo');
+      if (owner) settings.owner = owner.trim();
+      if (repo) settings.repo = repo.trim();
+      saveSettings();
+
+      const cleanSearch = new URLSearchParams(location.search);
+      const cleanHashParams = new URLSearchParams(hashQuery);
+      ['token', 'owner', 'repo'].forEach(key => {
+        cleanSearch.delete(key);
+        cleanHashParams.delete(key);
+      });
+      let cleanHash = '';
+      if (question >= 0) {
+        const route = hash.slice(0, question);
+        const rest = cleanHashParams.toString();
+        cleanHash = route + (rest ? '?' + rest : '');
+      } else if (hash) {
+        cleanHash = '#/';
+      }
+      const searchText = cleanSearch.toString();
+      history.replaceState(
+        null,
+        '',
+        location.pathname + (searchText ? '?' + searchText : '') + cleanHash
+      );
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  function openSwDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('appbox-private-sw', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function persistSwConfig() {
+    try {
+      const db = await openSwDb();
+      const live = {};
+      apps.forEach(app => {
+        if (isLive(app)) {
+          live[app.id] = {
+            repo: app.sourceRepo,
+            dir: app.sourceDir || '',
+            branch: settings.branch || 'main'
+          };
+        }
+      });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(
+          {
+            owner: settings.owner,
+            repo: settings.repo,
+            branch: settings.branch || 'main',
+            token: settings.token || ''
+          },
+          'settings'
+        );
+        tx.objectStore('kv').put(live, 'live');
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('已复制');
+    } catch (err) {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (e) {
+        ok = false;
+      }
+      area.remove();
+      toast(ok ? '已复制' : '复制失败');
     }
   }
 
@@ -148,8 +264,12 @@
     if (app.kind === 'download' || app.release || app.file || (Array.isArray(app.parts) && app.parts.length)) {
       return 'download';
     }
-    if (app.bundle) return 'web';
+    if (app.kind === 'web' || app.bundle || app.sourceRepo) return 'web';
     return 'link';
+  }
+
+  function isLive(app) {
+    return kindOf(app) === 'web' && Boolean(app.sourceRepo) && !app.bundle;
   }
 
   function versionKey(app) {
@@ -350,6 +470,7 @@
       await pruneOrphanCache();
       lastSync = Date.now();
       persistApps();
+      await persistSwConfig();
       setSync('ok', '已同步 ' + apps.length + ' 个程序', '上次同步：' + timeAgo(lastSync));
       renderAll();
       if (settings.autoCache) queueAutoCache();
@@ -369,7 +490,7 @@
     if (autoCacheRunning || !navigator.onLine) return;
     autoCacheRunning = true;
     (async () => {
-      const targets = apps.filter(app => kindOf(app) === 'web' && !isCached(app));
+      const targets = apps.filter(app => kindOf(app) === 'web' && !isLive(app) && !isCached(app));
       if (!targets.length) {
         autoCacheRunning = false;
         return;
@@ -661,6 +782,7 @@
   }
 
   function stateBadge(app) {
+    if (isLive(app)) return '<span class="card-state is-cached">私有</span>';
     if (kindOf(app) === 'link') return '<span class="card-state">外部</span>';
     if (isCached(app)) return '<span class="card-state is-cached">已离线</span>';
     if (isStale(app)) return '<span class="card-state is-update">需更新</span>';
@@ -704,7 +826,7 @@
 
   function updateStats() {
     $('#statApps').textContent = apps.length;
-    const cached = apps.filter(app => isCached(app)).length;
+    const cached = apps.filter(app => !isLive(app) && isCached(app)).length;
     $('#statCached').textContent = cached;
     $('#statCats').textContent = Math.max(categories().length - 1, 0);
   }
@@ -757,6 +879,7 @@
 
   function renderDetail(app) {
     const kind = kindOf(app);
+    const live = isLive(app);
     const cached = isCached(app);
     const stale = isStale(app);
     const accent = app.accent || '#5b7cfa';
@@ -788,19 +911,21 @@
     if (app.version) rows.push(metaRow('版本', app.version));
     if (app.updated) rows.push(metaRow('更新', app.updated));
     if (app.size) rows.push(metaRow('大小', formatBytes(app.size)));
-    rows.push(metaRow('打开方式', kind === 'web' ? '站内离线' : kind === 'download' ? '下载 APK' : '外部网址'));
+    rows.push(metaRow('打开方式', kind === 'web' ? (live ? '私库在线' : '站内离线') : kind === 'download' ? '下载 APK' : '外部网址'));
     if (kind !== 'link') {
-      rows.push(metaRow('离线状态', cached ? '已缓存 · ' + timeAgo(cacheIndex[app.id].ts) : stale ? '需更新' : '未下载'));
+      rows.push(metaRow('离线状态', live ? '按需缓存' : cached ? '已缓存 · ' + timeAgo(cacheIndex[app.id].ts) : stale ? '需更新' : '未下载'));
     }
 
     let actions = '';
     if (kind === 'web') {
       actions += '<button class="btn primary" id="actOpen" type="button">▶ 打开程序</button>';
-      if (!cached) {
-        actions += '<button class="btn ghost" id="actCache" type="button">⬇ 下载到本机</button>';
-      } else {
-        actions += '<button class="btn ghost" id="actRecache" type="button">↻ 重新缓存</button>';
-        actions += '<button class="btn ghost danger" id="actRemove" type="button">移除离线</button>';
+      if (!live) {
+        if (!cached) {
+          actions += '<button class="btn ghost" id="actCache" type="button">⬇ 下载到本机</button>';
+        } else {
+          actions += '<button class="btn ghost" id="actRecache" type="button">↻ 重新缓存</button>';
+          actions += '<button class="btn ghost danger" id="actRemove" type="button">移除离线</button>';
+        }
       }
     } else if (kind === 'download') {
       actions += '<button class="btn primary" id="actApk" type="button">' +
@@ -814,7 +939,9 @@
 
     const note =
       kind === 'web'
-        ? (cached
+        ? (live
+            ? '私有应用 · 按需加载，看过的文件会缓存；首次打开需要联网。'
+            : cached
             ? '已缓存到本机，断网也能打开。'
             : '第一次打开会从私有仓库下载并缓存，之后断网可用。')
         : kind === 'download'
@@ -929,6 +1056,18 @@
   }
 
   async function openWebApp(app) {
+    if (isLive(app)) {
+      embedApp = app;
+      $('#embedTitle').textContent = app.name;
+      embedLayer.hidden = false;
+      document.body.classList.add('no-scroll');
+      showEmbed(app.name, '正在从私库加载…', '私有应用按需加载，首次打开需要联网。');
+      embedFrame.src = boxUrl('live', app.id, app.entry || 'index.html');
+      $('#embedClose').focus();
+      renderDetail(app);
+      renderAll();
+      return;
+    }
     let record = cacheIndex[app.id];
     let ready = false;
     let oldHit = null;
@@ -1047,6 +1186,7 @@
       await testConfig(candidate);
       settings = candidate;
       saveSettings();
+      await persistSwConfig();
       statusEl.textContent = '连接成功。';
       statusEl.className = 'form-status ok';
       if (isSetup) {
@@ -1202,10 +1342,22 @@
       apps = [];
       byId = new Map();
       lastSync = 0;
+      persistSwConfig();
       setSync('idle', '尚未同步');
       renderAll();
       location.hash = '#/setup';
       route();
+    });
+
+    $('#copyDirectBtn').addEventListener('click', () => {
+      if (!settings.token) {
+        toast('先保存只读令牌');
+        return;
+      }
+      const url =
+        location.origin + location.pathname + '#token=' + encodeURIComponent(settings.token);
+      copyText(url);
+      toast('直连链接已复制；链接含只读令牌，别外传');
     });
 
     $('#clearCacheBtn').addEventListener('click', async () => {
@@ -1313,6 +1465,7 @@
     bindEvents();
     loadCachedApps();
     await reconcileCacheIndex();
+    await persistSwConfig();
     renderAll();
     route();
 

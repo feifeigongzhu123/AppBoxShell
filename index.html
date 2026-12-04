@@ -72,7 +72,7 @@
             </div>
             <p class="form-status field-wide" id="setupStatus" role="status"></p>
           </form>
-          <p class="setup-foot">令牌只保存在当前浏览器，不会上传到任何地方；只勾选这个私有仓库的 Contents 读取权限即可。</p>
+          <p class="setup-foot">令牌只保存在当前浏览器，不会上传到任何地方；只勾选 AppBoxPrivate（以及需要按需加载的私有应用仓库）的 Contents 读取权限即可。</p>
         </div>
       </div>
     </section>
@@ -139,7 +139,7 @@
             <h3>生成只读令牌</h3>
             <p>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token：</p>
             <ul class="plain">
-              <li><strong>Repository access：</strong>Only select repositories → 选 <code>AppBoxPrivate</code></li>
+              <li><strong>Repository access：</strong>Only select repositories → 选 <code>AppBoxPrivate</code>；要用「生物考点」再选 <code>bio-notes-7c3a91</code></li>
               <li><strong>Permissions → Contents：</strong>Read-only</li>
               <li>有效期按需，建议 1 年；生成后复制 <code>github_pat_…</code></li>
             </ul>
@@ -147,6 +147,10 @@
           <div class="guide-step">
             <h3>安装到桌面</h3>
             <p>Android Chrome 菜单 →「安装应用 / 添加到主屏幕」；iPhone Safari 分享 →「添加到主屏幕」。装好后从桌面打开，断网也能进商店。</p>
+          </div>
+          <div class="guide-step">
+            <h3>手机直连（可选）</h3>
+            <p>设置页点「复制手机直连链接」，会把只读令牌放进链接里，换手机打开即用，不用再手输。链接等同于钥匙，别外传。</p>
           </div>
           <div class="callout">令牌不要发到群里或写进仓库。只勾选一个私有仓库的 Contents 读取权限，泄露的影响也有限，随时可以在 GitHub 撤销。</div>
         </section>
@@ -173,6 +177,7 @@
           <h2><span class="step-num">3</span>离线怎么用</h2>
           <ul class="plain">
             <li><strong>网页程序：</strong>第一次打开或点「下载到本机」时，会从私有仓库拉取 zip、解压并缓存在浏览器里；之后断网也能打开。</li>
+            <li><strong>私有在线应用：</strong>像「生物考点」这种不整包下载，打开时按需从私有仓库拉取页面和音频，看过的文件会缓存在本机；首次打开需要联网。</li>
             <li><strong>APK：</strong>点「下载 APK」会拉取文件并保存到本机下载目录；浏览器里也会缓存一份，之后断网也能再次导出。</li>
             <li><strong>更新：</strong>电脑上改了程序并推送后，手机点顶部「⟳」同步；版本号变化的程序会标记「需更新」，重新下载即可。</li>
             <li><strong>清理：</strong>设置页可以按程序移除离线缓存，也可以清空全部缓存；不会影响私有仓库。</li>
@@ -229,9 +234,11 @@
             <div class="form-actions field-wide">
               <button class="btn primary" type="submit">保存</button>
               <button class="btn ghost" type="button" id="testBtn">测试连接</button>
+              <button class="btn ghost" type="button" id="copyDirectBtn">复制手机直连链接</button>
               <button class="btn ghost" type="button" id="signOutBtn">断开私库</button>
             </div>
             <p class="form-status field-wide" id="settingsStatus" role="status"></p>
+            <p class="form-hint field-wide">「手机直连链接」会把只读令牌放进链接里，打开即用；链接等同于钥匙，别外传。</p>
           </form>
         </section>
 
