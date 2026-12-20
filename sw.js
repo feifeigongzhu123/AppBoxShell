@@ -2,9 +2,9 @@
    外壳资源网络优先、离线回退；网页包/APK 从本机 Cache Storage 读取；
    私有在线应用按需从私有 GitHub 仓库拉取并逐文件缓存。 */
 
-const SHELL_CACHE = 'appbox-private-shell-v13';
+const SHELL_CACHE = 'appbox-private-shell-v14';
 const DATA_CACHE = 'appbox-private-data-v1';
-const CACHE_TAG = '13';
+const CACHE_TAG = '14';
 const SCOPE = self.registration.scope;
 const APP_PREFIX = new URL('__box/apps/', SCOPE).pathname;
 const FILE_PREFIX = new URL('__box/files/', SCOPE).pathname;
@@ -210,7 +210,9 @@ function idbGet(key) {
 
 async function handleLive(request, url) {
   const cache = await caches.open(DATA_CACHE);
-  const cached = await cache.match(request, { ignoreSearch: true });
+  // 用不带 Range / 查询串的干净 URL 作为缓存键，避免带 Range 的音频请求重复缓存。
+  const cacheKey = new Request(url.origin + url.pathname);
+  const cached = await cache.match(cacheKey);
   if (cached) return cached;
 
   const rest = url.pathname.slice(LIVE_PREFIX.length);
@@ -311,7 +313,7 @@ async function handleLive(request, url) {
         'Cache-Control': 'max-age=3600'
       }
     });
-    await cache.put(request, fullResponse.clone());
+    await cache.put(cacheKey, fullResponse.clone());
 
     // 音频播放器可能发 Range 请求；整段缓存后本地切片返回 206。
     const range = request.headers.get('Range');
