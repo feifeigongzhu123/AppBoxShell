@@ -128,11 +128,18 @@
       const live = {};
       apps.forEach(app => {
         if (isLive(app)) {
-          live[app.id] = {
+          const entry = {
             repo: app.sourceRepo,
             dir: app.sourceDir || '',
-            branch: settings.branch || 'main'
+            branch: app.sourceBranch || settings.branch || 'main'
           };
+          live[app.id] = entry;
+          (app.sourceShared || []).forEach(name => {
+            const key = String(name || '').replace(/^\/+|\/+$/g, '');
+            if (key && !live[key]) {
+              live[key] = { repo: entry.repo, dir: key, branch: entry.branch };
+            }
+          });
         }
       });
       await new Promise((resolve, reject) => {

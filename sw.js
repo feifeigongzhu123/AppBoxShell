@@ -2,9 +2,9 @@
    外壳资源网络优先、离线回退；网页包/APK 从本机 Cache Storage 读取；
    私有在线应用按需从私有 GitHub 仓库拉取并逐文件缓存。 */
 
-const SHELL_CACHE = 'appbox-private-shell-v11';
+const SHELL_CACHE = 'appbox-private-shell-v13';
 const DATA_CACHE = 'appbox-private-data-v1';
-const CACHE_TAG = '11';
+const CACHE_TAG = '13';
 const SCOPE = self.registration.scope;
 const APP_PREFIX = new URL('__box/apps/', SCOPE).pathname;
 const FILE_PREFIX = new URL('__box/files/', SCOPE).pathname;
@@ -68,6 +68,13 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
 
   if (url.pathname.indexOf(LIVE_PREFIX) === 0) {
+    if (/\/sw\.js$/i.test(url.pathname)) {
+      event.respondWith(new Response('// live app service workers are disabled', {
+        status: 404,
+        headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
+      }));
+      return;
+    }
     event.respondWith(handleLive(request, url));
     return;
   }
@@ -245,41 +252,100 @@ async function handleLive(request, url) {
   const auth = { Authorization: 'Bearer ' + cfg.token, 'X-GitHub-Api-Version': '2022-11-28' };
 
   try {
-    const metaRes = await fetch(
-      apiBase + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(branch) + '&_=' + Date.now(),
-      {
-        headers: Object.assign({ Accept: 'application/vnd.github+json' }, auth),
-        cache: 'no-store'
-      }
-    );
-    if (!metaRes.ok) {
-      if (metaRes.status === 404) return textResponse('私库里找不到这个文件：' + full, 404);
-      if (metaRes.status === 401 || metaRes.status === 403) {
-        return textResponse('令牌没有权限读取这个私有仓库。', 403);
-      }
-      return textResponse('读取私库失败（' + metaRes.status + '）。', 502);
-    }
-    const meta = await metaRes.json();
-    if (!meta || meta.type !== 'file' || !meta.sha) {
-      return textResponse('私库里找不到这个文件：' + full, 404);
-    }
+    const fileUrl = apiBase + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(branch) + '&_=' + Date.now();
+    let body = null;
+    let failure = 0;
 
-    const blobRes = await fetch(apiBase + '/git/blobs/' + meta.sha, {
+    // 优先一次请求直接拿原始内容；超过 1MB 或接口不支持时回退到 sha + blob 两步。
+    const rawRes = await fetch(fileUrl, {
       headers: Object.assign({ Accept: 'application/vnd.github.raw' }, auth),
       cache: 'no-store'
     });
-    if (!blobRes.ok) {
-      return textResponse('读取文件失败（' + blobRes.status + '）。', 502);
+    if (rawRes.ok) {
+      body = await rawRes.blob();
+    } else if (rawRes.status === 401) {
+      return textResponse('令牌无效或已过期。', 401);
+    } else if (rawRes.status === 404) {
+      return textResponse('私库里找不到这个文件：' + full, 404);
+    } else {
+      const metaRes = await fetch(fileUrl, {
+        headers: Object.assign({ Accept: 'application/vnd.github+json' }, auth),
+        cache: 'no-store'
+      });
+      if (metaRes.ok) {
+        const meta = await metaRes.json();
+        if (!meta || meta.type !== 'file' || !meta.sha) {
+          return textResponse('私库里找不到这个文件：' + full, 404);
+        }
+        const blobRes = await fetch(apiBase + '/git/blobs/' + meta.sha, {
+          headers: Object.assign({ Accept: 'application/vnd.github.raw' }, auth),
+          cache: 'no-store'
+        });
+        if (blobRes.ok) {
+          body = await blobRes.blob();
+        } else if (blobRes.status === 401 || blobRes.status === 403) {
+          return textResponse('令牌没有权限读取这个私有仓库。', 403);
+        } else {
+          failure = blobRes.status;
+        }
+      } else if (metaRes.status === 401) {
+        return textResponse('令牌无效或已过期。', 401);
+      } else if (metaRes.status === 403) {
+        return textResponse('令牌没有权限读取这个私有仓库。', 403);
+      } else if (metaRes.status === 404) {
+        return textResponse('私库里找不到这个文件：' + full, 404);
+      } else {
+        failure = metaRes.status;
+      }
     }
-    const body = await blobRes.blob();
-    const response = new Response(body, {
+    if (!body) {
+      return textResponse('读取私库失败（' + (failure || rawRes.status) + '）。', 502);
+    }
+
+    const mime = mimeOf(path);
+    const fullResponse = new Response(body, {
       headers: {
-        'Content-Type': mimeOf(path),
+        'Content-Type': mime,
+        'Content-Length': String(body.size),
+        'Accept-Ranges': 'bytes',
         'Cache-Control': 'max-age=3600'
       }
     });
-    await cache.put(request, response.clone());
-    return response;
+    await cache.put(request, fullResponse.clone());
+
+    // 音频播放器可能发 Range 请求；整段缓存后本地切片返回 206。
+    const range = request.headers.get('Range');
+    if (range && body.size) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if (match && (match[1] !== '' || match[2] !== '')) {
+        let start;
+        let end;
+        if (match[1] === '') {
+          end = body.size - 1;
+          start = Math.max(0, body.size - parseInt(match[2], 10));
+        } else {
+          start = parseInt(match[1], 10);
+          end = match[2] === '' ? body.size - 1 : Math.min(parseInt(match[2], 10), body.size - 1);
+        }
+        if (start >= body.size || start > end) {
+          return new Response(null, {
+            status: 416,
+            headers: { 'Content-Range': 'bytes */' + body.size }
+          });
+        }
+        return new Response(body.slice(start, end + 1), {
+          status: 206,
+          headers: {
+            'Content-Type': mime,
+            'Content-Range': 'bytes ' + start + '-' + end + '/' + body.size,
+            'Content-Length': String(end - start + 1),
+            'Accept-Ranges': 'bytes',
+            'Cache-Control': 'max-age=3600'
+          }
+        });
+      }
+    }
+    return fullResponse;
   } catch (err) {
     return textResponse('网络错误，稍后再试。', 503);
   }
