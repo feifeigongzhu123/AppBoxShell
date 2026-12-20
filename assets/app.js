@@ -1411,6 +1411,13 @@
     window.addEventListener('online', () => {
       if (hasToken()) sync({ silent: true });
     });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!hasToken() || !navigator.onLine) return;
+      if (syncState === 'busy') return;
+      if (lastSync && Date.now() - lastSync < 30000) return;
+      sync({ silent: true });
+    });
     window.addEventListener('offline', () => {
       setSync('err', '当前离线，已缓存的程序仍可打开', '');
     });

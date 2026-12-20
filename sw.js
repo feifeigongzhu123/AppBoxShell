@@ -2,9 +2,9 @@
    外壳资源网络优先、离线回退；网页包/APK 从本机 Cache Storage 读取；
    私有在线应用按需从私有 GitHub 仓库拉取并逐文件缓存。 */
 
-const SHELL_CACHE = 'appbox-private-shell-v10';
+const SHELL_CACHE = 'appbox-private-shell-v11';
 const DATA_CACHE = 'appbox-private-data-v1';
-const CACHE_TAG = '10';
+const CACHE_TAG = '11';
 const SCOPE = self.registration.scope;
 const APP_PREFIX = new URL('__box/apps/', SCOPE).pathname;
 const FILE_PREFIX = new URL('__box/files/', SCOPE).pathname;
